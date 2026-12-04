@@ -59,7 +59,8 @@ public class App {
             if (q && !QuietNow) Infos.Clear();   // words of miracles and interments are not saved up
             QuietNow = q;
         }
-        return QuietNow || (now - quietEnded).TotalSeconds < QuietGrace && now >= quietEnded;
+        if (now < quietEnded) quietEnded = now;   // the clock went back: the grace starts again, never ends early
+        return QuietNow || (now - quietEnded).TotalSeconds < QuietGrace;
     }
     int noticeAction = -1;   // what the person pressed on the notice, handled on the next tick
     Host host; ContextMenuStrip menu; bool ending; DateTime started;
@@ -103,6 +104,7 @@ public class App {
             Handle(Watch.Scan());
         }
         for (int i = demo.Count - 1; i >= 0; i--) if (now >= demo[i].Key) { Action a = demo[i].Value; demo.RemoveAt(i); a(); }
+        Hushed(now);   // asked every tick, so the end of quiet is noticed on time
         TickNotice(now);
         TickFunerals(now);
     }
@@ -137,8 +139,9 @@ public class App {
         Service s = NoticeSvc ?? NewService();
         s.Dead = all; s.Build(now);
         if (!Set.Notices) { CloseNotice(); Quiet(s); return; }
-        if (NoticeSvc == null && Hushed(now)) {
-            // Quiet hours: a quiet service at once. One state funeral may wait for the end of quiet; any more are held quietly.
+        if (Hushed(now)) {
+            // Quiet hours: a quiet service at once (a notice still up is taken down). One state funeral may wait for the end of quiet; any more are held quietly.
+            CloseNotice();
             bool one = s.Kind == ServiceKind.State; foreach (Service w in Waiting) if (!w.Attended && !w.Sample) one = false;
             if (one) { s.Queued = now; Waiting.Add(s); } else Quiet(s);
             return;
@@ -226,9 +229,10 @@ public class App {
             foreach (Service w in Waiting.ToArray()) if (!w.Attended) { Waiting.Remove(w); if (!w.Sample) Quiet(w); }
         if (Funeral != null || Waiting.Count == 0) return;
         Monitor m = Here(); bool full = Shell.FullScreen(m), hush = Hushed(now);
-        // A state funeral waits for the film, or for quiet hours, to end. One the person asked for (attended, or a demonstration) does not wait behind it.
         Service s = null;
-        foreach (Service w in Waiting) if (w.Attended || (!full && (!hush || w.Sample))) { s = w; break; }
+        if (!hush) { s = Waiting[0]; if (!s.Attended && full) return; }   // a state funeral waits for the film to end (as always)
+        // During quiet hours one the person asked for (attended, or a demonstration) does not wait behind the held state funeral.
+        else foreach (Service w in Waiting) if (w.Attended || (!full && w.Sample)) { s = w; break; }
         if (s == null) return;
         Waiting.Remove(s);
         Open(s, m);

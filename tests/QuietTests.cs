@@ -38,5 +38,18 @@ static partial class Tests {
         r.A.Funeral.Close(); r.Run(1);
         r.Die(@"C:\Users\rev\Desktop\after.txt", 10); r.Run(2); Ok(r.A.Notice != null, "after quiet, notices are back");
         r.Close(); r.Gone("quiet");
+
+        // The end of quiet is noticed on time even when nothing is waiting.
+        r = new Rig().Go(); r.Run(31); r.S.Quiet = true; r.Run(2);
+        r.Die(@"C:\Users\rev\Desktop\night.txt", 10); r.Run(3); Ok(r.A.Notice == null, "quiet death, no notice");
+        r.S.Quiet = false; r.Run(3 * 3600);
+        r.Die(@"C:\Users\rev\Desktop\morning.txt", 10); r.Run(2); Ok(r.A.Notice != null, "hours after quiet, the next death gets its notice");
+        // A notice already up when quiet starts is not kept alive by more deaths.
+        r.Run(15); r.Die(@"C:\Users\rev\Desktop\a.txt", 10); r.Run(2); Ok(r.A.Notice != null, "a notice is up");
+        r.S.Quiet = true; r.Run(1.5);
+        r.Die(@"C:\Users\rev\Desktop\b.txt", 10); r.Run(2);
+        Ok(r.A.Notice == null, "quiet: the next death takes the notice down instead of renewing it");
+        Ok(r.A.Book.Records[r.A.Book.Records.Count - 1].Kind.StartsWith("Quiet service") && r.A.Book.Records[r.A.Book.Records.Count - 1].Names.Count == 2, "both recorded in one quiet service");
+        r.Close(); r.Gone("quiet 2");
     }
 }
