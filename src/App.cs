@@ -48,6 +48,19 @@ public class App {
     public bool Ended, Holder; public DateTime HymnUntil;
     public string LastNotice = "";
     int dirty; DateTime? firstDirty, scanAt; DateTime nextPoll, nextRefresh, lastRetry;
+    // The Department of Quiet Hours: asked at most once a second; quiet lasts 2 minutes past what it says.
+    public const double QuietGrace = 120;
+    public bool QuietNow; DateTime quietChecked, quietEnded;
+    public bool Hushed(DateTime now) {
+        if ((now - quietChecked).TotalSeconds >= 1 || now < quietChecked) {
+            quietChecked = now; bool q = false;
+            try { q = Shell.OfficeQuiet(); } catch (Exception) { }
+            if (QuietNow && !q) quietEnded = now;
+            if (q && !QuietNow) Infos.Clear();   // words of miracles and interments are not saved up
+            QuietNow = q;
+        }
+        return QuietNow || (now - quietEnded).TotalSeconds < QuietGrace && now >= quietEnded;
+    }
     int noticeAction = -1;   // what the person pressed on the notice, handled on the next tick
     Host host; ContextMenuStrip menu; bool ending; DateTime started;
     readonly List<KeyValuePair<DateTime, Action>> demo = new List<KeyValuePair<DateTime, Action>>();
@@ -124,6 +137,12 @@ public class App {
         Service s = NoticeSvc ?? NewService();
         s.Dead = all; s.Build(now);
         if (!Set.Notices) { CloseNotice(); Quiet(s); return; }
+        if (NoticeSvc == null && Hushed(now)) {
+            // Quiet hours: a quiet service at once. One state funeral may wait for the end of quiet; any more are held quietly.
+            bool one = s.Kind == ServiceKind.State; foreach (Service w in Waiting) if (!w.Attended && !w.Sample) one = false;
+            if (one) { s.Queued = now; Waiting.Add(s); } else Quiet(s);
+            return;
+        }
         if (s.Kind == ServiceKind.State) { CloseNotice(); s.Queued = now; Waiting.Add(s); return; }
         if (NoticeSvc != null) { Notice.SetBody(s.Notice); Notice.Dies = now.AddSeconds(12); Notice.Opacity = 1; Place(Notice, noticeMon); LastNotice = s.Notice; return; }
         Monitor m = Here();
@@ -156,8 +175,10 @@ public class App {
         return false;
     }
     // Miracles and interments. One of a kind at a time: a newer word replaces the one showing or waiting. With notices off they are not announced.
-    public void Info(string title, string body) {
-        if (Ended || !Set.Notices) return;
+    public void Info(string title, string body) { Info(title, body, false); }
+    // asked: part of a demonstration the person started, so quiet hours do not apply.
+    void Info(string title, string body, bool asked) {
+        if (Ended || !Set.Notices || (!asked && Hushed(Now()))) return;
         if (Notice != null && !Notice.HasButtons && Notice.Title == title) { Notice.SetBody(body); Notice.Dies = Now().AddSeconds(6); Notice.Opacity = 1; Place(Notice, noticeMon); LastNotice = body; return; }
         foreach (string[] i in Infos) if (i[0] == title) { i[1] = body; return; }
         Infos.Enqueue(new[] { title, body });
@@ -193,7 +214,7 @@ public class App {
             else if (now >= Notice.Dies) { if (s != null) Quiet(s); CloseNotice(); }
             else { double left = (Notice.Dies - now).TotalSeconds; Notice.Opacity = left < 1 ? Math.Max(0.05, left) : 1; }
         }
-        if (Notice == null && Infos.Count > 0) {
+        if (Notice == null && Infos.Count > 0 && (!Hushed(now) || DemoRunning)) {
             string[] i = Infos.Dequeue();
             ShowNotice(i[0], i[1], false, 6, null, Here());
         }
@@ -204,10 +225,12 @@ public class App {
         if (!Set.Notices)   // notices turned off: what was waiting is held quietly instead
             foreach (Service w in Waiting.ToArray()) if (!w.Attended) { Waiting.Remove(w); if (!w.Sample) Quiet(w); }
         if (Funeral != null || Waiting.Count == 0) return;
-        Service s = Waiting[0];
-        Monitor m = Here();
-        if (!s.Attended && Shell.FullScreen(m)) return;   // a state funeral waits for the film to end
-        Waiting.RemoveAt(0);
+        Monitor m = Here(); bool full = Shell.FullScreen(m), hush = Hushed(now);
+        // A state funeral waits for the film, or for quiet hours, to end. One the person asked for (attended, or a demonstration) does not wait behind it.
+        Service s = null;
+        foreach (Service w in Waiting) if (w.Attended || (!full && (!hush || w.Sample))) { s = w; break; }
+        if (s == null) return;
+        Waiting.Remove(s);
         Open(s, m);
     }
 
@@ -265,12 +288,14 @@ public class App {
     // The whole repertoire, for showing people: a notice, a joint service, a state funeral, a miracle and an interment.
     public void RunDemo() {
         if (Ended) return;
-        DateTime n = Now();
+        DateTime n = Now(); demoUntil = n.AddSeconds(45);
         demo.Add(new KeyValuePair<DateTime, Action>(n, delegate { DemoNotice(1); }));
         demo.Add(new KeyValuePair<DateTime, Action>(n.AddSeconds(14), delegate { DemoNotice(4); }));
         demo.Add(new KeyValuePair<DateTime, Action>(n.AddSeconds(28), delegate { Service s = new Service(); s.Sample = true; s.Dead = SampleDead(Now(), 120); s.Build(Now()); Waiting.Add(s); }));
-        demo.Add(new KeyValuePair<DateTime, Action>(n.AddSeconds(30), delegate { Info(Dept + ": Miracles", Eulogy.Miracle(SampleDead(Now(), 1))); Info(Dept + ": Interments", Eulogy.Interment(37)); }));
+        demo.Add(new KeyValuePair<DateTime, Action>(n.AddSeconds(30), delegate { Info(Dept + ": Miracles", Eulogy.Miracle(SampleDead(Now(), 1)), true); Info(Dept + ": Interments", Eulogy.Interment(37), true); }));
     }
+    public bool DemoRunning { get { return demo.Count > 0 || demoUntil > Now(); } }
+    DateTime demoUntil;
     void DemoNotice(int count) {
         if (NoticeSvc != null && !NoticeSvc.Sample) Quiet(NoticeSvc);
         CloseNotice();

@@ -26,6 +26,7 @@ public interface IShell : IDisposable {
     bool OfficeHolds();
     void HoldOffice();
     void BroadcastLeave();
+    bool OfficeQuiet();                   // the Department of Quiet Hours (Office No. 7)
     int LeaveMessage { get; }
     void Play(byte[] wav);
     void StopSound();
@@ -84,6 +85,15 @@ public class RealShell : IShell {
     public void HoldOffice() { if (office == null) office = new Mutex(false, OfficeMutex); }
     public void BroadcastLeave() { PostMessage((IntPtr)0xFFFF, leave, IntPtr.Zero, IntPtr.Zero); }
     public int LeaveMessage { get { return leave; } }
+    // Quiet Hours protocol v1 (see the catalog's docs/quiet-protocol.md): is the Department of Quiet Hours asking us to keep quiet?
+    // Never keeps a handle and never creates one; any trouble means "not quiet".
+    public bool OfficeQuiet() { return QuietName(@"Local\OfficeOfUselessSoftware.Quiet") || QuietName(@"Local\OfficeOfUselessSoftware.Quiet.GriefCounseling"); }
+    static bool QuietName(string name) {
+        System.Threading.Mutex m = null;
+        try { return System.Threading.Mutex.TryOpenExisting(name, System.Security.AccessControl.MutexRights.Synchronize, out m); }
+        catch (Exception) { return false; }
+        finally { if (m != null) m.Dispose(); }
+    }
     public void Play(byte[] d) {
         try { StopSound(); wav = new MemoryStream(d); player = new SoundPlayer(wav); player.Play(); } catch (Exception) { }
     }

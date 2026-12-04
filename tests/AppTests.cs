@@ -10,7 +10,8 @@ using System.Windows.Forms;
 class FakeShell : IShell {
     public List<Monitor> Mons = new List<Monitor> { new Monitor(new Rectangle(0, 0, 1920, 1080), 1.25f), new Monitor(new Rectangle(-1360, 0, 1360, 768), 1f) };
     public FakeBin B = new FakeBin();
-    public bool QuitFree = true, OfficeHeld, Disposed, Full, Answer = true;
+    public bool QuitFree = true, OfficeHeld, Disposed, Full, Answer = true, Quiet; public int QuietChecks;
+    public bool OfficeQuiet() { QuietChecks++; return Quiet; }
     public int QuitHeld, Broadcasts, Held, Stops, WatchCalls, Asked; public List<byte[]> Played = new List<byte[]>();
     public string Dir, Tip = "", Opened; public ContextMenuStrip Menu; public Action Changed;
     public Point Cur = new Point(500, 400);
