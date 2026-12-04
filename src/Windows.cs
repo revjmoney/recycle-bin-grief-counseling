@@ -255,18 +255,7 @@ public class BookWindow : Form {
 public static class Pictures {
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
     // A small gray headstone.
-    public static Icon TrayIcon() {
-        using (Bitmap b = new Bitmap(16, 16)) {
-            using (Graphics g = Graphics.FromImage(b)) {
-                g.Clear(Color.Transparent); g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath p = Tomb(new RectangleF(3, 1, 10, 13))) { g.FillPath(Brushes.Gainsboro, p); g.DrawPath(Pens.DimGray, p); }
-                g.FillRectangle(Brushes.DimGray, 7, 4, 2, 6); g.FillRectangle(Brushes.DimGray, 5, 6, 6, 2);
-                g.FillRectangle(Brushes.DarkOliveGreen, 1, 14, 14, 2);
-            }
-            IntPtr h = b.GetHicon();
-            try { using (Icon i = Icon.FromHandle(h)) return (Icon)i.Clone(); } finally { DestroyIcon(h); }
-        }
-    }
+    public static Icon TrayIcon() { return OfficeIcon.Tray(false, null); }
     static GraphicsPath Tomb(RectangleF r) {
         GraphicsPath p = new GraphicsPath(); float d = r.Width;
         p.AddArc(r.X, r.Y, d, d, 180, 180); p.AddLine(r.Right, r.Y + d / 2, r.Right, r.Bottom); p.AddLine(r.Right, r.Bottom, r.X, r.Bottom); p.CloseFigure();
